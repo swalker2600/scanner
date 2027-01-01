@@ -6,6 +6,11 @@ device, whether its address is random and how it changes, which protocol it spea
 It needs Android 13 or newer, and **has no internet permission**: what it finds stays on the phone. It stores each thing once, with
 its best and worst signal and how often it was seen, but no times and no places.
 
+**Download:** `scanner.apk` under [Releases](https://github.com/swalker2600/scanner/releases). It's signed with the certificate whose SHA-256 is
+`6eb84d22ebda01c8010561c05b50342116c9759bccaee48000ca4cd9c922bd73`.
+
+It was only tested on one phone so far, a Pixel 7a. Please open an issue if something doesn't work on yours.
+
 ## Without root
 
 Press Start and allow the permissions. Android counts Wi-Fi networks and cell towers as location data, so they need the *precise
