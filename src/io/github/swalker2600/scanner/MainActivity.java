@@ -7,9 +7,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.DocumentsContract;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -21,9 +24,13 @@ import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** Start, stop, and what was found: the newest of each kind, or everything of one kind after a tap on its heading. */
 public class MainActivity extends Activity {
@@ -37,6 +44,7 @@ public class MainActivity extends Activity {
     private TextView mText;
     private Button mStart;
     private CheckBox mRoot;
+    private static boolean sReading;
 
     /** A row is title, details, right side. Headings have a fourth part: the kind to open. */
     private final class Rows extends BaseAdapter {
@@ -137,7 +145,13 @@ public class MainActivity extends Activity {
         l.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         l.addView(mRoot);
         l.addView(mStart);
-        l.addView(clear);
+        Button places = new Button(this);
+        places.setText("Tower list");
+        places.setOnClickListener(v -> towerList());
+        LinearLayout last = new LinearLayout(this);
+        last.addView(places, new LinearLayout.LayoutParams(0, -2, 2));
+        last.addView(clear, new LinearLayout.LayoutParams(0, -2, 3));
+        l.addView(last);
         setContentView(l);
         // Back leaves the full list first
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, () -> {
@@ -177,6 +191,71 @@ public class MainActivity extends Activity {
         startForegroundService(new Intent(this, ScanService.class)); // the others work without them
     }
 
+    private void towerList() {
+        if (sReading) {
+            Toast.makeText(this, "Still reading the last one", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Towers t = ScanService.towers(this);
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Where the towers are")
+                .setMessage((t == null ? "No list yet." : String.format(Locale.US, "On this phone: %,d antennas, country code%s %s.", t.count,
+                        t.countries().size() == 1 ? "" : "s", t.countries().toString().replaceAll("[\\[\\]]", "")))
+                        + "\n\nWith a list, Scanner shows the place of each tower. Get a free account at opencellid.org, download the file of your mobile "
+                        + "country code there (such as 262.csv.gz for Germany, 310 and 311 for the USA), and choose it here. "
+                        + "More countries can be added later.\n\nThe whole country is on the phone, so nobody learns which towers you look up. "
+                        + "The data is from OpenCelliD, CC BY-SA 4.0.")
+                .setPositiveButton("Choose file", (d, w) -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        .putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload")), 2))
+                .setNegativeButton("Cancel", null);
+        if (t != null) {
+            b.setNeutralButton("Remove list", (d, w) -> {
+                ScanService.towerFile(this).delete();
+                ScanService.newTowers();
+                refresh();
+            });
+        }
+        b.show();
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        if (code != 2 || result != RESULT_OK || data == null) return;
+        List<Uri> files = new ArrayList<>();
+        if (data.getClipData() != null) {
+            for (int i = 0; i < data.getClipData().getItemCount(); i++) files.add(data.getClipData().getItemAt(i).getUri());
+        } else if (data.getData() != null) {
+            files.add(data.getData());
+        }
+        sReading = true;
+        refresh();
+        Context c = getApplicationContext();
+        new Thread(() -> {
+            String said;
+            try {
+                TowerImport t = new TowerImport();
+                int n = 0;
+                for (Uri f : files) {
+                    try (InputStream in = c.getContentResolver().openInputStream(f)) {
+                        n += t.read(in);
+                    }
+                }
+                if (n > 0) t.write(ScanService.towerFile(c), ScanService.towers(c));
+                said = n > 0 ? String.format(Locale.US, "Added %,d antennas", n) : "No towers in this file. It should be a .csv.gz or .csv from OpenCelliD.";
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                Log.w("Scanner", "tower list", e);
+                said = e instanceof OutOfMemoryError ? "This list is too big for this phone" : "This file can't be read: " + e.getMessage();
+            }
+            String s = said;
+            mHandler.post(() -> {
+                sReading = false;
+                ScanService.newTowers();
+                Toast.makeText(c, s, Toast.LENGTH_LONG).show();
+                refresh();
+            });
+        }, "towers").start();
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -196,6 +275,7 @@ public class MainActivity extends Activity {
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         mText.setText(on ? "Scanning. The screen stays on, because Android stops Bluetooth scans while it's off."
                 : "Not scanning. What was found stays on this phone, without times or places.");
+        if (sReading) mText.setText("Reading the tower list. This can take a minute.");
         mStart.setText(on ? "Stop" : "Start");
         mRoot.setEnabled(!on);
         Store s = Store.get(this);

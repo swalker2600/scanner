@@ -33,14 +33,16 @@ was only tested on a Pixel 7a with GrapheneOS (Android 16). If it doesn't work o
 ## Where the towers are (optional)
 
 Scanner can show the place of each tower, and how far apart the towers are when the phone changes from one to another. For that it needs a
-list of towers for your country, which isn't included. Get a free access token from [OpenCelliD](https://opencellid.org), then connect the phone
-with USB debugging, and run
+list of towers, which isn't included:
 
-    ./get-towers.sh 262              # the mobile country code, here Germany
-    ./get-towers.sh 310 311 312      # the USA has several
+1. Get a free account at [OpenCelliD](https://opencellid.org), and download the file of your mobile country code in the phone's browser.
+   For example `262.csv.gz` for Germany. The USA has several, 310 and 311 are the most used.
+2. In Scanner, tap "Tower list", "Choose file", and pick it. You can pick several, and add more later.
 
-It downloads the whole country, so nobody learns which towers you look up. The places are estimates from other people's phones, and some
+The whole country is on the phone, so nobody learns which towers you look up. The places are estimates from other people's phones, and some
 towers are missing. The changes of tower are kept in memory only. The data is from OpenCelliD, under CC BY-SA 4.0.
+
+With a computer and USB debugging, `./get-towers.sh 310 311` does the same: it asks for your access token, downloads, converts and sends.
 
 ## Build
 

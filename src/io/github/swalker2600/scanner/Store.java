@@ -125,7 +125,7 @@ final class Store extends SQLiteOpenHelper {
     private static String where(Towers towers, Cursor c) {
         if (towers == null || text(c, "network").isEmpty()) return "";
         if (!towers.has(text(c, "network"))) return "\nNo public list for country code " + text(c, "network").split("-")[0];
-        Towers.Place p = towers.find(text(c, "kind"), text(c, "network"), Long.parseLong(text(c, "cell")));
+        Towers.Place p = towers.find(text(c, "kind"), text(c, "network"), Long.parseLong(text(c, "area")), Long.parseLong(text(c, "cell")));
         return "\n" + (p == null ? "NOT in the public list" : p.text());
     }
 

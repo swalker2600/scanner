@@ -394,16 +394,16 @@ public class ScanService extends Service {
         v.put("code", Integer.parseInt(c[4]));
         v.put("channel", Integer.parseInt(c[5]));
         mStore.found("cell", "id", v, Integer.parseInt(c[6]));
-        if (numbered && c[7].equals("connected")) connected(c[0], network, Long.parseLong(c[3]));
+        if (numbered && c[7].equals("connected")) connected(c[0], network, Long.parseLong(c[2]), Long.parseLong(c[3]));
     }
 
     /** Keeps the changes of the connected tower in memory only, because the times say when you were where. */
-    private void connected(String kind, String network, long cell) {
+    private void connected(String kind, String network, long area, long cell) {
         String id = kind + " " + network + " " + cell;
         synchronized (sChanges) {
             if (id.equals(sConnected)) return;
             Towers t = towers(this);
-            Towers.Place p = t == null ? null : t.find(kind, network, cell);
+            Towers.Place p = t == null ? null : t.find(kind, network, area, cell);
             String how = sConnected == null ? "The first one" : p != null && sPlace != null
                     ? Towers.distance(sPlace.metersTo(p)) + " from the one before" : "Distance not known";
             sChanges.add(0, new String[] {kind + " " + Names.antenna(kind, cell),
@@ -415,9 +415,18 @@ public class ScanService extends Service {
         }
     }
 
+    static File towerFile(Context c) {
+        return new File(c.getExternalFilesDir(null), "towers.bin");
+    }
+
     static synchronized Towers towers(Context c) {
-        if (sTowers == null) sTowers = Towers.open(new File(c.getExternalFilesDir(null), "towers.bin"));
+        if (sTowers == null) sTowers = Towers.open(towerFile(c));
         return sTowers;
+    }
+
+    /** Opens the list again after a change. */
+    static synchronized void newTowers() {
+        sTowers = null;
     }
 
     private void cells() {

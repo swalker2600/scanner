@@ -5,10 +5,11 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** The public list of cell towers, made by towers.py. Only a file on the phone: nobody is asked. */
+/** The public list of cell towers, made by TowerImport or towers.py. Only a file on the phone: nobody is asked. */
 final class Towers {
     record Place(double latitude, double longitude, int reach, int reports, boolean sameTower) {
         String text() {
@@ -24,6 +25,7 @@ final class Towers {
         }
     }
 
+    static final long MAGIC = 0x544f574552533200L; // "TOWERS2"
     private static final int HEAD = 8, SIZE = 20;
     private final MappedByteBuffer mData;
     final int count;
@@ -37,18 +39,19 @@ final class Towers {
     static Towers open(File f) {
         try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
             MappedByteBuffer b = r.getChannel().map(FileChannel.MapMode.READ_ONLY, 0, r.length());
-            return b.capacity() > HEAD && b.getLong(0) == 0x544f574552533100L ? new Towers(b) : null;
+            return b.capacity() > HEAD && b.getLong(0) == MAGIC ? new Towers(b) : null;
         } catch (IOException e) {
             return null;
         }
     }
 
     /** @param network such as 310-260 */
-    Place find(String kind, String network, long cell) {
+    Place find(String kind, String network, long area, long cell) {
         int k = List.of("2G", "3G", "LTE", "5G").indexOf(kind);
         String[] n = network.split("-");
         if (k < 0 || n.length != 2) return null;
         long base = (long) k << 56 | (Long.parseLong(n[0]) * 1000 + Long.parseLong(n[1])) << 36;
+        if (kind.equals("2G")) cell = area(area, cell);
         int i = search(base | cell);
         if (i >= 0) return place(i, false);
         if (!kind.equals("LTE")) return null;
@@ -57,6 +60,18 @@ final class Towers {
         i = search(first);
         if (i < 0) i = -i - 1;
         return i < count && key(i) <= (first | 0xff) ? place(i, true) : null;
+    }
+
+    /** The old 2G numbers are only unique within their area. */
+    static long area(long area, long cell) {
+        return (area & 0xffff) << 16 | cell & 0xffff;
+    }
+
+    /** The country codes in the list */
+    List<Integer> countries() {
+        List<Integer> all = new ArrayList<>();
+        for (int c = 200; c < 800; c++) if (has(c + "-0")) all.add(c);
+        return all;
     }
 
     /** Whether the list has any towers of this country code. The USA has several, each with its own list. */
@@ -70,11 +85,11 @@ final class Towers {
         return false;
     }
 
-    private long key(int i) {
+    long key(int i) {
         return mData.getLong(HEAD + i * SIZE);
     }
 
-    private Place place(int i, boolean sameTower) {
+    Place place(int i, boolean sameTower) {
         int at = HEAD + i * SIZE + 8;
         return new Place(mData.getInt(at) / 1e6, mData.getInt(at + 4) / 1e6, mData.getShort(at + 8) & 0xffff,
                 mData.getShort(at + 10) & 0xffff, sameTower);

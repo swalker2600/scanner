@@ -21,4 +21,4 @@ for C in "$@"; do
   fi
 done
 unset T
-./towers.py "${L[@]}" --countries 200-799 -o towers.bin && adb push towers.bin /sdcard/Android/data/io.github.swalker2600.scanner/files/towers.bin
+./towers.py "${L[@]}" -o towers.bin && adb push towers.bin /sdcard/Android/data/io.github.swalker2600.scanner/files/towers.bin
