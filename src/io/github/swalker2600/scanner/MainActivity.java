@@ -48,9 +48,8 @@ public class MainActivity extends Activity {
     private CheckBox mRoot;
     private static boolean sReading;
 
-    /** A row is title, details, right side. Headings have a fourth part: the kind to open. */
     private final class Rows extends BaseAdapter {
-        List<String[]> rows = new ArrayList<>();
+        List<Row> rows = new ArrayList<>();
 
         @Override
         public int getCount() {
@@ -84,17 +83,19 @@ public class MainActivity extends Activity {
                 right.setPadding(dp(8), 0, 0, 0);
                 l.addView(right);
             }
-            String[] r = rows.get(i);
-            boolean head = r.length > 3;
+            Row r = rows.get(i);
+            boolean head = r.kind() != null;
+            // What is around now stands out. The gray works on light and dark.
+            l.setBackgroundColor(r.old() && ScanService.sRunning ? 0x24808080 : 0);
             LinearLayout left = (LinearLayout) l.getChildAt(0);
             TextView title = (TextView) left.getChildAt(0);
-            title.setText(r[0]);
+            title.setText(r.title());
             title.setTextSize(head ? 19 : 16);
             title.setTypeface(null, head ? Typeface.BOLD : Typeface.NORMAL);
             TextView detail = (TextView) left.getChildAt(1);
-            detail.setText(r[1]);
-            detail.setVisibility(r[1].isEmpty() ? View.GONE : View.VISIBLE);
-            ((TextView) l.getChildAt(1)).setText(r[2]);
+            detail.setText(r.detail());
+            detail.setVisibility(r.detail().isEmpty() ? View.GONE : View.VISIBLE);
+            ((TextView) l.getChildAt(1)).setText(r.right());
             return l;
         }
     }
@@ -136,9 +137,9 @@ public class MainActivity extends Activity {
         ListView list = new ListView(this);
         list.setAdapter(mRows);
         list.setOnItemClickListener((p, v, i, id) -> {
-            String[] r = mRows.rows.get(i);
-            if (r.length > 3) {
-                mOnly = mOnly == null ? r[3] : null;
+            Row r = mRows.rows.get(i);
+            if (r.kind() != null) {
+                mOnly = mOnly == null ? r.kind() : null;
                 refresh();
                 list.setSelection(0);
             }
@@ -286,14 +287,14 @@ public class MainActivity extends Activity {
         mRoot.setEnabled(!on);
         Store s = Store.get(this);
         String[] now = {ScanService.sWifi, ScanService.sBluetooth, ScanService.sCell};
-        List<String[]> rows = new ArrayList<>();
+        List<Row> rows = new ArrayList<>();
         synchronized (ScanService.sChanges) {
             List<String[]> changes = ScanService.sChanges;
             if (!changes.isEmpty() && (mOnly == null || mOnly.equals("changes"))) {
-                rows.add(new String[] {"Connected tower: " + (changes.size() == 1 ? "no change yet" : "changed " + (changes.size() == 2 ? "once" : changes.size() - 1 + " times")),
+                rows.add(new Row("Connected tower: " + (changes.size() == 1 ? "no change yet" : "changed " + (changes.size() == 2 ? "once" : changes.size() - 1 + " times")),
                         mOnly != null ? "Newest first. Tap here to go back." : changes.size() > 3 ? "The newest 3. Tap here for all."
-                        : "Kept until the app closes", "", "changes"});
-                rows.addAll(changes.subList(0, mOnly != null ? changes.size() : Math.min(3, changes.size())));
+                        : "Kept until the app closes", "", "changes", false));
+                for (String[] t : changes.subList(0, mOnly != null ? changes.size() : Math.min(3, changes.size()))) rows.add(new Row(t[0], t[1], t[2], null, false));
             }
         }
         Towers towers = ScanService.towers(this);
@@ -301,11 +302,12 @@ public class MainActivity extends Activity {
             String kind = KINDS[i][0];
             if (mOnly != null && !mOnly.equals(kind)) continue;
             int count = s.count(kind);
-            String more = mOnly != null ? "Everything found, newest first. Tap here to go back."
-                    : count > NEWEST ? "The newest " + NEWEST + ". Tap here for all." : "";
+            List<Row> found = s.list(kind, mOnly != null ? 20000 : NEWEST, towers);
+            String more = mOnly != null ? "Everything found, what's around now first. Tap here to go back."
+                    : count > found.size() ? "What's around now, then the newest. Tap here for all." : "";
             String status = on ? now[i] : "";
-            rows.add(new String[] {KINDS[i][1] + ": " + count, status + (status.isEmpty() || more.isEmpty() ? "" : "\n") + more, "", kind});
-            rows.addAll(s.list(kind, mOnly != null ? 20000 : NEWEST, towers));
+            rows.add(new Row(KINDS[i][1] + ": " + count, status + (status.isEmpty() || more.isEmpty() ? "" : "\n") + more, "", kind, false));
+            rows.addAll(found);
         }
         mRows.rows = rows;
         mRows.notifyDataSetChanged();

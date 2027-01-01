@@ -110,6 +110,7 @@ public class ScanService extends Service {
         mThread = new HandlerThread("scan");
         mThread.start();
         mHandler = new Handler(mThread.getLooper());
+        mStore.mWifiNowMs = useRoot(this) ? 20000 : 45000;
         if (useRoot(this)) {
             new Thread(this::wifi, "wifi").start();
             new Thread(this::cells, "cells").start();

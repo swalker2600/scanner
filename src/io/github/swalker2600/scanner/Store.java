@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 import android.os.SystemClock;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,8 @@ import java.util.Map;
 final class Store extends SQLiteOpenHelper {
     private static final long NOW_MS = 20000;
     private static Store sStore;
+    /** How long a network counts as around: longer without root, as Android then only looks every 30 seconds. */
+    volatile long mWifiNowMs = NOW_MS;
     // The signal at the last look, with its time. Only in memory.
     private final Map<String, long[]> mNow = new HashMap<>();
 
@@ -87,10 +90,28 @@ final class Store extends SQLiteOpenHelper {
         }
     }
 
-    /** Title, details and signal of each thing, the newest first. */
-    synchronized List<String[]> list(String table, int max, Towers towers) {
-        List<String[]> out = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT * FROM " + table + " ORDER BY rowid DESC LIMIT " + max, null)) {
+    /** What is around now, and below it the others, each with the newest first. Shows all that are around now, even if that's more than max. */
+    synchronized List<Row> list(String table, int max, Towers towers) {
+        String key = table.equals("cell") ? "id" : "address";
+        List<String> now = new ArrayList<>();
+        for (String k : mNow.keySet()) {
+            if (k.startsWith(table + " ") && heard(k)) now.add(k.substring(table.length() + 1));
+        }
+        String these = key + " IN (" + String.join(",", Collections.nCopies(now.size(), "?")) + ")";
+        String[] ids = now.toArray(new String[0]);
+        List<Row> out = new ArrayList<>();
+        if (!now.isEmpty()) read(out, table, these, ids, 20000, towers, false);
+        if (out.size() < max) read(out, table, now.isEmpty() ? "1" : "NOT " + these, ids, max - out.size(), towers, true);
+        return out;
+    }
+
+    private boolean heard(String key) {
+        long[] now = mNow.get(key);
+        return now != null && SystemClock.elapsedRealtime() - now[1] <= (key.startsWith("wifi ") ? mWifiNowMs : NOW_MS);
+    }
+
+    private void read(List<Row> out, String table, String which, String[] ids, int max, Towers towers, boolean old) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT * FROM " + table + " WHERE " + which + " ORDER BY rowid DESC LIMIT " + max, ids)) {
             while (c.moveToNext()) {
                 String title, detail;
                 switch (table) {
@@ -110,16 +131,11 @@ final class Store extends SQLiteOpenHelper {
                         detail = (text(c, "cell").isEmpty() ? "Gave no number" : "Number " + text(c, "cell") + ":" + Names.antenna(text(c, "kind"), Long.parseLong(text(c, "cell"))) + "\nArea "
                                 + text(c, "area") + where(towers, c)) + "\nCode " + text(c, "code") + ", channel " + Names.channel(text(c, "kind"), Integer.parseInt(text(c, "channel")));
                 }
-                out.add(new String[] {title, detail, signal(table, text(c, table.equals("cell") ? "id" : "address"), text(c, "best")) + "\n" + text(c, "seen") + "x"});
+                String best = text(c, "best");
+                out.add(new Row(title, detail, (old ? "not heard now" : "now " + Names.signal(table, (int) mNow.get(table + " " + text(c, table.equals("cell") ? "id" : "address"))[0]))
+                        + (best.isEmpty() ? "" : "\nbest " + best + " dBm") + "\n" + text(c, "seen") + "x", null, old));
             }
         }
-        return out;
-    }
-
-    private String signal(String table, String id, String best) {
-        long[] now = mNow.get(table + " " + id);
-        return (now == null || SystemClock.elapsedRealtime() - now[1] > NOW_MS ? "not heard now"
-                : "now " + Names.signal(table, (int) now[0])) + (best.isEmpty() ? "" : "\nbest " + best + " dBm");
     }
 
     private static String where(Towers towers, Cursor c) {
