@@ -1,0 +1,9 @@
+local.sh
+*.apk
+*.p12
+*.idsig
+*.csv
+*.csv.gz
+towers.bin
+*.db
+*.part
