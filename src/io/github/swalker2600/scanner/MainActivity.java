@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -17,6 +18,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import android.widget.Button;
@@ -153,6 +155,10 @@ public class MainActivity extends Activity {
         last.addView(clear, new LinearLayout.LayoutParams(0, -2, 3));
         l.addView(last);
         setContentView(l);
+        // Dark icons in the bars on the light theme. Android would leave them white on white.
+        int bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : bars, bars);
         // Back leaves the full list first
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, () -> {
             if (mOnly == null) {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- No internet permission: what it finds stays on the phone. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.swalker2600.scanner" android:versionCode="21" android:versionName="2.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.swalker2600.scanner" android:versionCode="22" android:versionName="2.2">
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="36" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
